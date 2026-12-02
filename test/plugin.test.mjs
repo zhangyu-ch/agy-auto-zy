@@ -14,6 +14,7 @@ import {
 import {
   CLI_HOOK_ALLOW_DECISION,
   HOOK_ALLOW_DECISION,
+  HOOK_FALLBACK_ASK_DECISION,
   MODE_AUTO_WORKSPACE_ZY,
   MODE_AUTO_ZY,
   MODE_OFF
@@ -422,7 +423,7 @@ test('reviewer engine sends developer role + reasoning_effort max, continues fol
     assert.equal(capturedRequests[1].body.messages.length, 4); // developer + user1 + assistant1 + user2(delta)
     assert.match(capturedRequests[1].body.messages[3].content, /TRANSCRIPT DELTA JSONL START/);
 
-    // 3. Switch to auto-workspace-zy -> same external_directory read gets capped to 'ask'!
+    // 3. Switch to auto-workspace-zy -> same external_directory read gets capped to 'force_ask'!
     settingsStore.set({ mode: MODE_AUTO_WORKSPACE_ZY });
     const res3 = await engine.evaluatePreToolUse({
       conversationId: 'conv-123',
@@ -435,7 +436,7 @@ test('reviewer engine sends developer role + reasoning_effort max, continues fol
         args: { Path: join(externalDir, 'notes.md') }
       }
     });
-    assert.equal(res3.hookOutput.decision, 'ask');
+    assert.equal(res3.hookOutput.decision, HOOK_FALLBACK_ASK_DECISION);
     assert.equal(res3.decidedBy, 'workspace-envelope');
 
     // 4. Switch to off -> returns empty object {} without calling Magpie
@@ -726,6 +727,82 @@ test('reviewer engine and hook-entry emit auto_approve in CLI host while preserv
     assert.deepEqual(JSON.parse(desktopProc.stdout.trim()), { decision: HOOK_ALLOW_DECISION });
   } finally {
     await new Promise(r => mockMagpie.close(r));
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('workspace delete tools bypass fast-path when reviewWorkspaceWrites is false, and offline/error fallbacks emit force_ask', async () => {
+  const tempRoot = mkdtempSync(join(tmpdir(), 'agy-zy-delete-force-ask-'));
+  const workspaceDir = join(tempRoot, 'workspace');
+  const cliDataDir = join(tempRoot, '.gemini', 'antigravity-cli', 'plugin_data', 'agy-auto-zy');
+  mkdirSync(workspaceDir, { recursive: true });
+  mkdirSync(cliDataDir, { recursive: true });
+
+  try {
+    // 1. Ordinary workspace write stays fast-allowed when reviewWorkspaceWrites is false
+    const wsWrite = classifyToolCall(
+      {
+        workspacePaths: [workspaceDir],
+        cwd: workspaceDir,
+        toolCall: { name: 'write_file', args: { Path: join(workspaceDir, 'notes.txt') } }
+      },
+      { reviewWorkspaceWrites: false },
+      { home: tempRoot }
+    );
+    assert.equal(wsWrite.fastDecision, 'allow');
+    assert.equal(wsWrite.surface, 'workspace_write');
+
+    // 2. Workspace file deletion tools must NOT fast-allow even when reviewWorkspaceWrites is false
+    for (const deleteToolName of ['delete_file', 'remove_file', 'unlink_file']) {
+      const wsDelete = classifyToolCall(
+        {
+          workspacePaths: [workspaceDir],
+          cwd: workspaceDir,
+          toolCall: { name: deleteToolName, args: { Path: join(workspaceDir, 'obsolete.txt') } }
+        },
+        { reviewWorkspaceWrites: false },
+        { home: tempRoot }
+      );
+      assert.equal(wsDelete.fastDecision, null, `${deleteToolName} must require review`);
+      assert.equal(wsDelete.surface, deleteToolName);
+      assert.equal(wsDelete.details?.accessIntent?.isDelete, true);
+    }
+
+    // 3. Offline Magpie fallback emits force_ask while recording ask in tally
+    const cliStore = createSettingsStore({ dataDirectory: cliDataDir, home: tempRoot });
+    cliStore.set({
+      mode: MODE_AUTO_ZY,
+      reviewWorkspaceWrites: false,
+      baseUrl: 'http://127.0.0.1:1/v1',
+      maxRetries: 0,
+      timeoutMs: 3000
+    });
+    const cliEngine = createReviewerEngine({ settingsStore: cliStore, dataDirectory: cliDataDir });
+
+    const offlineDeleteRes = await cliEngine.evaluatePreToolUse({
+      conversationId: 'conv-offline-del',
+      workspacePaths: [workspaceDir],
+      cwd: workspaceDir,
+      toolCall: {
+        id: 'del-1',
+        name: 'delete_file',
+        args: { Path: join(workspaceDir, 'obsolete.txt') }
+      }
+    });
+    assert.equal(offlineDeleteRes.decidedBy, 'fallback');
+    assert.equal(offlineDeleteRes.hookOutput.decision, HOOK_FALLBACK_ASK_DECISION);
+    assert.equal(cliEngine.logger.readRecent(5).tally.ask, 1);
+
+    // 4. hook-entry.mjs malformed stdin fallback emits force_ask
+    const hookEntryPath = join(PLUGIN_ROOT, 'scripts', 'hook-entry.mjs');
+    const brokenProc = spawnSync(process.execPath, [hookEntryPath, 'PreToolUse'], {
+      input: '{not-valid-json',
+      encoding: 'utf8',
+      env: { ...process.env, ANTIGRAVITY_APP_DATA_DIR: join(tempRoot, '.gemini', 'antigravity-cli') }
+    });
+    assert.equal(brokenProc.status, 0);
+    assert.equal(JSON.parse(brokenProc.stdout.trim()).decision, HOOK_FALLBACK_ASK_DECISION);
+  } finally {
     rmSync(tempRoot, { recursive: true, force: true });
   }
 });

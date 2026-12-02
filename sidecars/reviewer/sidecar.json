@@ -4,7 +4,7 @@
     "main.mjs"
   ],
   "env": {
-    "AGY_AUTO_ZY_VERSION": "1.0.0"
+    "AGY_AUTO_ZY_VERSION": "1.1.0"
   },
   "restart_policy": "always",
   "display_name": "Auto-ZY 权限审核",

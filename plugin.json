@@ -1,7 +1,7 @@
 {
   "name": "agy-auto-zy",
   "displayName": "Auto-ZY Permissions",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "在 Local Permissions 左侧新增 auto-zy / auto-workspace-zy 模式切换按钮，基于 Codex Guardian 策略与本机 Magpie DS-Flash (max 思考) 自动审核工具权限。",
   "logo": "assets/logo.svg",
   "author": {

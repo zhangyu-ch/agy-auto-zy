@@ -18,8 +18,8 @@
 
 | 模式 | 对应策略 | 行为说明 |
 | --- | --- | --- |
-| **`auto-zy`** *(默认)* | `delegationMode: "auto-review"` | **全面自动审核模式**：工作区内命令与跨目录操作统一交由 Codex Guardian 策略与 `ds-flash (max)` 评估；安全且符合用户授权意图的操作自动放行（`allow`），敏感数据外泄/未授权破坏立即拦截（`deny`），超时或异常回退人工确认（`ask`）。 |
-| **`auto-workspace-zy`** | `delegationMode: "workspace"` | **工作区边界审核模式**：工作区内命令自动审核；凡涉及跨工作区目录（`external_directory`，不含无落盘纯参数 `nothing-on-disk` 特例）或敏感路径（`.env*`、`~/.ssh/*`、私钥凭证等 `path` 规则）的放行结果强制封顶降级为 `ask` 弹窗由人工确认，高危直接 `deny`。 |
+| **`auto-zy`** *(默认)* | `delegationMode: "auto-review"` | **全面自动审核模式**：工作区内命令、文件删除与跨目录操作统一交由 Codex Guardian 策略与 `ds-flash (max)` 评估；安全且符合用户授权意图的操作自动放行（桌面端 `allow` / CLI `auto_approve`），敏感数据外泄/未授权破坏立即拦截（`deny`），超时或异常强制回退人工确认（`force_ask`）。 |
+| **`auto-workspace-zy`** | `delegationMode: "workspace"` | **工作区边界审核模式**：工作区内命令自动审核；凡涉及跨工作区目录（`external_directory`，不含无落盘纯参数 `nothing-on-disk` 特例）或敏感路径（`.env*`、`~/.ssh/*`、私钥凭证等 `path` 规则）的放行结果强制封顶降级为 `force_ask` 弹窗由人工确认，高危直接 `deny`。 |
 | **`Off`** | 原生透传 | 暂停自动审核钩子（返回 `{}`），完全遵循右侧原生 `Local Permissions` 设置。 |
 
 ## 核心特性

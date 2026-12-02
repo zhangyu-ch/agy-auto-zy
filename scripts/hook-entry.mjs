@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { MODE_OFF } from '../lib/constants.mjs';
+import { HOOK_FALLBACK_ASK_DECISION, MODE_OFF } from '../lib/constants.mjs';
 import { classifyToolCall } from '../lib/gate.mjs';
 import { createReviewerEngine } from '../lib/reviewer.mjs';
 import { callRuntimeEndpoint } from '../lib/runtime-control.mjs';
@@ -82,7 +82,7 @@ runHook().catch(err => {
   } else {
     process.stdout.write(
       `${JSON.stringify({
-        decision: 'ask',
+        decision: HOOK_FALLBACK_ASK_DECISION,
         reason: '[agy-auto-zy] 自动审核异常，已回退人工确认。'
       })}\n`
     );
